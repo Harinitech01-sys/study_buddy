@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth/session';
 import { getLocalSubjects, getLocalSubjectById, saveLocalSubject, deleteLocalSubject } from '@/lib/data/local-db';
 import { createClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 export async function GET(request: Request) {
   const user = await getSessionUser();
@@ -47,25 +48,44 @@ export async function POST(request: Request) {
   const body = await request.json();
   if (!body.name) return NextResponse.json({ error: 'Subject name is required' }, { status: 400 });
 
-  // 1. Save in local JSON database
-  const subject = saveLocalSubject(user.id, body.name, body.icon, body.color);
+  let createdSubject: any = null;
 
-  // 2. Try Supabase sync with same ID
-  try {
-    const supabase = await createClient();
-    await supabase.from('subjects').insert({
-      id: subject.id,
-      user_id: user.id,
-      name: subject.name,
-      icon: subject.icon,
-      color: subject.color,
-      position: subject.position,
-    });
-  } catch {
-    // ignore
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from('subjects')
+        .insert({
+          user_id: user.id,
+          name: body.name.trim(),
+          icon: body.icon || '📚',
+          color: body.color || '#4F46E5',
+          position: 0,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Supabase subject creation error:', error);
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      if (data) {
+        createdSubject = data;
+      }
+    } catch (sbErr: any) {
+      console.error('Supabase subject creation exception:', sbErr);
+      return NextResponse.json({ error: sbErr.message || 'Database error during subject creation' }, { status: 500 });
+    }
   }
 
-  return NextResponse.json({ subject });
+  if (!createdSubject) {
+    createdSubject = saveLocalSubject(user.id, body.name, body.icon, body.color);
+  } else {
+    // Keep local DB in sync as backup (caught safely for EROFS)
+    saveLocalSubject(user.id, body.name, body.icon, body.color);
+  }
+
+  return NextResponse.json({ subject: createdSubject });
 }
 
 export async function DELETE(request: Request) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth/session';
 import { getLocalChapters, getLocalChapterById, saveLocalChapter, deleteLocalChapter } from '@/lib/data/local-db';
 import { createClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 
 export async function GET(request: Request) {
   const user = await getSessionUser();
@@ -52,24 +53,43 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Name and subjectId are required' }, { status: 400 });
   }
 
-  // 1. Save in local JSON database
-  const chapter = saveLocalChapter(user.id, body.subjectId, body.name);
+  let createdChapter: any = null;
 
-  // 2. Try Supabase sync with same ID
-  try {
-    const supabase = await createClient();
-    await supabase.from('chapters').insert({
-      id: chapter.id,
-      user_id: user.id,
-      subject_id: body.subjectId,
-      name: chapter.name,
-      position: chapter.position,
-    });
-  } catch {
-    // ignore
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from('chapters')
+        .insert({
+          user_id: user.id,
+          subject_id: body.subjectId,
+          name: body.name.trim(),
+          position: 0,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Supabase chapter creation error:', error);
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      if (data) {
+        createdChapter = data;
+      }
+    } catch (sbErr: any) {
+      console.error('Supabase chapter creation exception:', sbErr);
+      return NextResponse.json({ error: sbErr.message || 'Database error during chapter creation' }, { status: 500 });
+    }
   }
 
-  return NextResponse.json({ chapter });
+  if (!createdChapter) {
+    createdChapter = saveLocalChapter(user.id, body.subjectId, body.name);
+  } else {
+    // Keep local DB in sync as backup (caught safely for EROFS)
+    saveLocalChapter(user.id, body.subjectId, body.name);
+  }
+
+  return NextResponse.json({ chapter: createdChapter });
 }
 
 export async function DELETE(request: Request) {

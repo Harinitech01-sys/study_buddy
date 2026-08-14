@@ -87,23 +87,22 @@ export default function TopicPage() {
         }
         setAllSubjects(subList);
 
-        // Fetch current topic
+        // Fetch current topic by primary key ID first
         let loadedTopic: Topic | null = null;
         try {
           const { data: topData } = await supabase
             .from('topics')
             .select('*')
             .eq('id', topicId)
-            .eq('user_id', activeUser.id)
             .maybeSingle();
 
           if (topData) loadedTopic = topData as Topic;
-        } catch {
-          // ignore
+        } catch (err) {
+          console.warn('Supabase direct topic lookup notice:', err);
         }
 
         if (!loadedTopic) {
-          const res = await fetch(`/api/topics?id=${topicId}`);
+          const res = await fetch(`/api/topics?id=${encodeURIComponent(topicId)}`);
           if (res.ok) {
             const d = await res.json();
             if (d.topic) loadedTopic = d.topic;

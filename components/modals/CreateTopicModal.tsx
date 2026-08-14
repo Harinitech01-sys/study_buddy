@@ -24,6 +24,7 @@ export function CreateTopicModal({
 }: CreateTopicModalProps) {
   const [name, setName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const supabase = createClient();
 
   if (!isOpen) return null;
@@ -34,25 +35,28 @@ export function CreateTopicModal({
 
     try {
       setSubmitting(true);
+      setErrorMsg(null);
       const res = await fetch('/api/topics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subjectId, chapterId, name: name.trim() }),
       });
 
-      if (res.ok) {
-        const d = await res.json();
-        if (d.topic) {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('study-data-changed'));
-          }
-          onCreated(d.topic);
-          setName('');
-          onClose();
+      const d = await res.json();
+
+      if (res.ok && d.topic) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('study-data-changed'));
         }
+        onCreated(d.topic);
+        setName('');
+        onClose();
+      } else {
+        setErrorMsg(d.error || 'Failed to create topic');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed creating topic:', err);
+      setErrorMsg(err.message || 'Error creating topic');
     } finally {
       setSubmitting(false);
     }
@@ -74,6 +78,11 @@ export function CreateTopicModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {errorMsg && (
+            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-xs text-red-500 font-medium">
+              {errorMsg}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">
               Topic Name
