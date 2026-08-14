@@ -7,8 +7,12 @@ import { Subject, Chapter, Topic, TopicDocument, Reminder, StudySession, Attachm
 const DATA_DIR = path.join(process.cwd(), 'data');
 
 function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+  } catch {
+    // Catch EROFS in serverless environment
   }
 }
 
@@ -17,13 +21,16 @@ function readJsonFile<T>(filename: string, defaultValue: T): T {
     ensureDataDir();
     const filePath = path.join(DATA_DIR, filename);
     if (!fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, JSON.stringify(defaultValue, null, 2), 'utf-8');
+      try {
+        fs.writeFileSync(filePath, JSON.stringify(defaultValue, null, 2), 'utf-8');
+      } catch {
+        // ignore EROFS write failure
+      }
       return defaultValue;
     }
     const content = fs.readFileSync(filePath, 'utf-8');
     return JSON.parse(content || JSON.stringify(defaultValue));
   } catch (err) {
-    console.error(`Error reading ${filename}:`, err);
     return defaultValue;
   }
 }
@@ -34,7 +41,7 @@ function writeJsonFile<T>(filename: string, data: T) {
     const filePath = path.join(DATA_DIR, filename);
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
   } catch (err) {
-    console.error(`Error writing ${filename}:`, err);
+    // Catch EROFS in serverless environment
   }
 }
 

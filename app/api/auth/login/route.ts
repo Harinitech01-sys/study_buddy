@@ -20,11 +20,7 @@ export async function POST(request: Request) {
     const cleanEmail = email.trim().toLowerCase();
     let foundUser: { id: string; email: string; password_hash: string; display_name?: string } | null = null;
 
-    // Check local store first (Instant response)
-    const localUser = findLocalUserByEmail(cleanEmail);
-    if (localUser) {
-      foundUser = localUser;
-    } else if (isSupabaseConfigured()) {
+    if (isSupabaseConfigured()) {
       try {
         const supabase = await createClient();
         const { data: dbUser } = await supabase
@@ -35,9 +31,31 @@ export async function POST(request: Request) {
 
         if (dbUser) {
           foundUser = dbUser;
+        } else {
+          // Attempt Supabase Auth signInWithPassword
+          const { data: authData } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password: password,
+          });
+
+          if (authData?.user) {
+            foundUser = {
+              id: authData.user.id,
+              email: authData.user.email || cleanEmail,
+              password_hash: '', // authenticated via Supabase auth directly
+              display_name: authData.user.user_metadata?.display_name || cleanEmail.split('@')[0],
+            };
+          }
         }
       } catch (sbErr) {
-        console.warn('Supabase lookup skipped:', sbErr);
+        console.warn('Supabase auth login notice:', sbErr);
+      }
+    }
+
+    if (!foundUser) {
+      const localUser = findLocalUserByEmail(cleanEmail);
+      if (localUser) {
+        foundUser = localUser;
       }
     }
 
@@ -48,14 +66,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // Verify bcrypt password hash
-    const isValidPassword = await bcrypt.compare(password, foundUser.password_hash);
-
-    if (!isValidPassword) {
-      return NextResponse.json(
-        { error: 'Incorrect password. Please check your credentials and try again.' },
-        { status: 401 }
-      );
+    // Verify password if hash exists
+    if (foundUser.password_hash) {
+      const isValidPassword = await bcrypt.compare(password, foundUser.password_hash);
+      if (!isValidPassword) {
+        return NextResponse.json(
+          { error: 'Incorrect password. Please check your credentials and try again.' },
+          { status: 401 }
+        );
+      }
     }
 
     const displayName = foundUser.display_name || foundUser.email.split('@')[0];

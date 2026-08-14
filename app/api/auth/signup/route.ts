@@ -35,50 +35,76 @@ export async function POST(request: Request) {
     const passwordHash = await bcrypt.hash(password, 10);
     const userDisplayName = displayName?.trim() || cleanEmail.split('@')[0];
 
-    // Check if user already exists locally
-    const existingLocal = findLocalUserByEmail(cleanEmail);
-    if (existingLocal) {
-      return NextResponse.json(
-        { error: 'An account with this email address already exists. Please Sign In instead.' },
-        { status: 400 }
-      );
-    }
+    let userId = crypto.randomUUID();
 
-    // Always create local user account first (Instant & Fail-safe)
-    const localUser = saveLocalUser({
-      email: cleanEmail,
-      password_hash: passwordHash,
-      display_name: userDisplayName,
-    });
-
-    // Optionally attempt Supabase sync if valid Supabase configuration is present
+    // Check if user already exists in Supabase or local memory
     if (isSupabaseConfigured()) {
       try {
         const supabase = await createClient();
+        const { data: existingUser } = await supabase
+          .from('users')
+          .select('id')
+          .eq('email', cleanEmail)
+          .maybeSingle();
+
+        if (existingUser) {
+          return NextResponse.json(
+            { error: 'An account with this email address already exists. Please Sign In instead.' },
+            { status: 400 }
+          );
+        }
+
+        // Try Supabase auth.signUp or database insert
+        const { data: authData } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: password,
+          options: {
+            data: { display_name: userDisplayName },
+          },
+        });
+
+        if (authData?.user?.id) {
+          userId = authData.user.id;
+        }
+
         await supabase.from('users').insert({
-          id: localUser.id,
+          id: userId,
           email: cleanEmail,
           password_hash: passwordHash,
           display_name: userDisplayName,
         });
       } catch (err) {
-        console.warn('Supabase sync skipped:', err);
+        console.warn('Supabase auth signup notice:', err);
       }
+    } else {
+      const existingLocal = findLocalUserByEmail(cleanEmail);
+      if (existingLocal) {
+        return NextResponse.json(
+          { error: 'An account with this email address already exists. Please Sign In instead.' },
+          { status: 400 }
+        );
+      }
+      // Save local in-memory/read-only user without throwing EROFS
+      saveLocalUser({
+        email: cleanEmail,
+        password_hash: passwordHash,
+        display_name: userDisplayName,
+      });
     }
 
-    // Create active user session
+    // Create active user session cookie
     await createSession({
-      id: localUser.id,
-      email: localUser.email,
-      displayName: localUser.display_name,
+      id: userId,
+      email: cleanEmail,
+      displayName: userDisplayName,
     });
 
     return NextResponse.json({
       success: true,
       user: {
-        id: localUser.id,
-        email: localUser.email,
-        displayName: localUser.display_name,
+        id: userId,
+        email: cleanEmail,
+        displayName: userDisplayName,
       },
     });
   } catch (err: unknown) {

@@ -14,27 +14,30 @@ const DATA_DIR = path.join(process.cwd(), 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 
 function ensureDataFile() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(USERS_FILE)) {
-    fs.writeFileSync(USERS_FILE, JSON.stringify([]), 'utf-8');
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(USERS_FILE)) {
+      fs.writeFileSync(USERS_FILE, JSON.stringify([]), 'utf-8');
+    }
+  } catch {
+    // Catch EROFS safely in serverless environments
   }
 }
 
 export function getLocalUsers(): LocalUser[] {
   try {
     ensureDataFile();
+    if (!fs.existsSync(USERS_FILE)) return [];
     const content = fs.readFileSync(USERS_FILE, 'utf-8');
     return JSON.parse(content || '[]');
-  } catch (err) {
-    console.error('Error reading local users store:', err);
+  } catch {
     return [];
   }
 }
 
 export function saveLocalUser(user: Omit<LocalUser, 'id' | 'created_at'>): LocalUser {
-  ensureDataFile();
   const users = getLocalUsers();
 
   const newUser: LocalUser = {
@@ -46,7 +49,12 @@ export function saveLocalUser(user: Omit<LocalUser, 'id' | 'created_at'>): Local
   };
 
   users.push(newUser);
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
+  try {
+    ensureDataFile();
+    fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf-8');
+  } catch {
+    // Catch EROFS safely in serverless environments
+  }
   return newUser;
 }
 

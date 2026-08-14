@@ -8,17 +8,22 @@ const DATA_DIR = path.join(process.cwd(), 'data');
 const SETTINGS_FILE = path.join(DATA_DIR, 'user_settings.json');
 
 function ensureSettingsFile() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(SETTINGS_FILE)) {
-    fs.writeFileSync(SETTINGS_FILE, JSON.stringify([]), 'utf-8');
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(SETTINGS_FILE)) {
+      fs.writeFileSync(SETTINGS_FILE, JSON.stringify([]), 'utf-8');
+    }
+  } catch {
+    // Catch EROFS in serverless environment
   }
 }
 
 function getLocalSettings(userId: string) {
   try {
     ensureSettingsFile();
+    if (!fs.existsSync(SETTINGS_FILE)) return null;
     const content = fs.readFileSync(SETTINGS_FILE, 'utf-8');
     const all = JSON.parse(content || '[]');
     return all.find((s: any) => s.user_id === userId) || null;
