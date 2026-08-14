@@ -22,5 +22,7 @@ export function isSupabaseConfigured() {
 
 export function createClient() {
   const { url, key } = getSupabaseEnv();
-  return createBrowserClient(url, key);
+  const safeUrl = url || 'https://placeholder.supabase.co';
+  const safeKey = key || 'placeholder-key';
+  return createBrowserClient(safeUrl, safeKey);
 }

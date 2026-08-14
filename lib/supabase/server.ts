@@ -5,8 +5,10 @@ import { getSupabaseEnv } from './client';
 export async function createClient() {
   const cookieStore = await cookies();
   const { url, key } = getSupabaseEnv();
+  const safeUrl = url || 'https://placeholder.supabase.co';
+  const safeKey = key || 'placeholder-key';
 
-  return createServerClient(url, key, {
+  return createServerClient(safeUrl, safeKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
