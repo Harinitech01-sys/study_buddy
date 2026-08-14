@@ -32,45 +32,22 @@ export function CreateChapterModal({
 
     try {
       setSubmitting(true);
-      const meRes = await fetch('/api/auth/me');
-      const meData = await meRes.json();
-      if (!meData.authenticated || !meData.user) return;
+      const res = await fetch('/api/chapters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subjectId, name: name.trim() }),
+      });
 
-      let createdChapter: Chapter | null = null;
-
-      try {
-        const { data, error } = await supabase
-          .from('chapters')
-          .insert({
-            user_id: meData.user.id,
-            subject_id: subjectId,
-            name: name.trim(),
-            position: 0,
-          })
-          .select()
-          .single();
-
-        if (!error && data) createdChapter = data as Chapter;
-      } catch {
-        // ignore Supabase error
-      }
-
-      if (!createdChapter) {
-        const res = await fetch('/api/chapters', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ subjectId, name: name.trim() }),
-        });
-        if (res.ok) {
-          const d = await res.json();
-          if (d.chapter) createdChapter = d.chapter;
+      if (res.ok) {
+        const d = await res.json();
+        if (d.chapter) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('study-data-changed'));
+          }
+          onCreated(d.chapter);
+          setName('');
+          onClose();
         }
-      }
-
-      if (createdChapter) {
-        onCreated(createdChapter);
-        setName('');
-        onClose();
       }
     } catch (err) {
       console.error('Failed creating chapter:', err);

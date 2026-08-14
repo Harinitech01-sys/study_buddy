@@ -34,47 +34,22 @@ export function CreateTopicModal({
 
     try {
       setSubmitting(true);
-      const meRes = await fetch('/api/auth/me');
-      const meData = await meRes.json();
-      if (!meData.authenticated || !meData.user) return;
+      const res = await fetch('/api/topics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subjectId, chapterId, name: name.trim() }),
+      });
 
-      let createdTopic: Topic | null = null;
-
-      try {
-        const { data, error } = await supabase
-          .from('topics')
-          .insert({
-            user_id: meData.user.id,
-            subject_id: subjectId,
-            chapter_id: chapterId,
-            name: name.trim(),
-            position: 0,
-            is_favorite: false,
-          })
-          .select()
-          .single();
-
-        if (!error && data) createdTopic = data as Topic;
-      } catch {
-        // ignore Supabase error
-      }
-
-      if (!createdTopic) {
-        const res = await fetch('/api/topics', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ subjectId, chapterId, name: name.trim() }),
-        });
-        if (res.ok) {
-          const d = await res.json();
-          if (d.topic) createdTopic = d.topic;
+      if (res.ok) {
+        const d = await res.json();
+        if (d.topic) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('study-data-changed'));
+          }
+          onCreated(d.topic);
+          setName('');
+          onClose();
         }
-      }
-
-      if (createdTopic) {
-        onCreated(createdTopic);
-        setName('');
-        onClose();
       }
     } catch (err) {
       console.error('Failed creating topic:', err);

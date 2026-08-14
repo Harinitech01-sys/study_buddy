@@ -108,6 +108,9 @@ export function Sidebar({
           router.push('/dashboard');
         }
       }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('study-data-changed'));
+      }
     } catch (err) {
       console.error('Failed deleting item:', err);
     } finally {
@@ -116,31 +119,38 @@ export function Sidebar({
   };
 
 
+  const reloadSidebarData = async () => {
+    try {
+      const res = await fetch('/api/subjects');
+      if (res.ok) {
+        const d = await res.json();
+        if (d.subjects) setSubjects(d.subjects);
+      }
+    } catch (err) {
+      console.error('Sidebar error fetching subjects:', err);
+    }
+  };
+
   useEffect(() => {
     if (propSubjects && propSubjects.length > 0) {
       setSubjects(propSubjects);
     } else {
-      // Self-fetch user subjects if not passed via props (e.g. on Calendar, Reminders, Settings)
-      async function loadSubjects() {
-        try {
-          const meRes = await fetch('/api/auth/me');
-          const meData = meRes.ok ? await meRes.json() : null;
-          if (!meData?.authenticated) return;
-
-          const { data } = await supabase
-            .from('subjects')
-            .select('*')
-            .eq('user_id', meData.user.id)
-            .order('position');
-
-          if (data) setSubjects(data as Subject[]);
-        } catch (err) {
-          console.error('Sidebar error fetching subjects:', err);
-        }
-      }
-      loadSubjects();
+      reloadSidebarData();
     }
   }, [propSubjects]);
+
+  useEffect(() => {
+    const handleDataChanged = () => {
+      reloadSidebarData();
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('study-data-changed', handleDataChanged);
+      return () => {
+        window.removeEventListener('study-data-changed', handleDataChanged);
+      };
+    }
+  }, []);
 
   const handleSignOut = async () => {
     try {

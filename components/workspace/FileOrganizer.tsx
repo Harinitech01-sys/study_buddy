@@ -22,6 +22,8 @@ import {
   Filter,
 } from 'lucide-react';
 
+import { useThemeContext } from '@/lib/theme/ThemeContext';
+
 interface FileOrganizerProps {
   topicId: string;
   subjectId?: string | null;
@@ -74,6 +76,7 @@ function getFileIcon(fileName: string, mimeType: string) {
 }
 
 export function FileOrganizer({ topicId, subjectId, chapterId }: FileOrganizerProps) {
+  const { settings } = useThemeContext();
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -88,6 +91,13 @@ export function FileOrganizer({ topicId, subjectId, chapterId }: FileOrganizerPr
   const [previewFile, setPreviewFile] = useState<Attachment | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  let surfaceClass = 'surface-glass bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl';
+  if (settings.content_style === 'solid') {
+    surfaceClass = 'surface-solid bg-white dark:bg-slate-900';
+  } else if (settings.content_style === 'transparent') {
+    surfaceClass = 'surface-transparent bg-transparent';
+  }
 
   const fetchAttachments = async () => {
     try {
@@ -171,7 +181,7 @@ export function FileOrganizer({ topicId, subjectId, chapterId }: FileOrganizerPr
   });
 
   return (
-    <div className="w-full max-w-4xl surface-card surface-glass bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 md:p-8 shadow-md space-y-6">
+    <div className={`w-full max-w-4xl border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 md:p-8 shadow-md space-y-6 ${surfaceClass}`}>
       {/* Top Title & Attach Button Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-slate-800">
         <div>

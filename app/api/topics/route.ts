@@ -11,11 +11,36 @@ export async function GET(request: Request) {
   const id = searchParams.get('id');
 
   if (id) {
-    const topic = getLocalTopicById(user.id, id);
+    let topic = getLocalTopicById(user.id, id);
+    if (!topic) {
+      try {
+        const supabase = await createClient();
+        const { data } = await supabase
+          .from('topics')
+          .select('*')
+          .eq('id', id)
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (data) topic = data as any;
+      } catch {
+        // ignore
+      }
+    }
     return NextResponse.json({ topic });
   }
 
-  const topics = getLocalTopics(user.id, chapterId);
+  let topics = getLocalTopics(user.id, chapterId);
+  if (topics.length === 0) {
+    try {
+      const supabase = await createClient();
+      let query = supabase.from('topics').select('*').eq('user_id', user.id).order('position');
+      if (chapterId) query = query.eq('chapter_id', chapterId);
+      const { data } = await query;
+      if (data && data.length > 0) topics = data as any;
+    } catch {
+      // ignore
+    }
+  }
   return NextResponse.json({ topics });
 }
 
@@ -26,7 +51,26 @@ export async function POST(request: Request) {
   if (!body.name || !body.subjectId || !body.chapterId) {
     return NextResponse.json({ error: 'Name, subjectId, and chapterId are required' }, { status: 400 });
   }
+
+  // 1. Save in local JSON database
   const topic = saveLocalTopic(user.id, body.subjectId, body.chapterId, body.name);
+
+  // 2. Try Supabase sync with same ID
+  try {
+    const supabase = await createClient();
+    await supabase.from('topics').insert({
+      id: topic.id,
+      user_id: user.id,
+      subject_id: body.subjectId,
+      chapter_id: body.chapterId,
+      name: topic.name,
+      position: topic.position,
+      is_favorite: false,
+    });
+  } catch {
+    // ignore Supabase sync error
+  }
+
   return NextResponse.json({ topic });
 }
 

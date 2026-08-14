@@ -45,19 +45,29 @@ export default function TopicPage() {
   };
 
   useEffect(() => {
+    let isMounted = true;
+    setTopic(null);
+    setChapter(null);
+    setSubject(null);
+    setLoading(true);
+
     async function loadTopicHierarchy() {
       if (!topicId) return;
 
       try {
-        setLoading(true);
         const meRes = await fetch('/api/auth/me');
         const meData = await meRes.json();
 
-        if (!meRes.ok || !meData.authenticated || !meData.user) return;
+        if (!meRes.ok || !meData.authenticated || !meData.user) {
+          if (isMounted) setLoading(false);
+          return;
+        }
 
         const activeUser = meData.user;
-        setUserEmail(activeUser.email);
-        setUserDisplayName(activeUser.displayName || activeUser.email.split('@')[0]);
+        if (isMounted) {
+          setUserEmail(activeUser.email);
+          setUserDisplayName(activeUser.displayName || activeUser.email.split('@')[0]);
+        }
 
         // Fetch all subjects for sidebar navigation
         let subList: Subject[] = [];

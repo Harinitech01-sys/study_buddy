@@ -244,13 +244,13 @@ export function ThemeProvider({
             className="fixed inset-0 -z-10 bg-cover bg-center transition-all duration-300 pointer-events-none"
             style={{
               backgroundImage: `url('${settings.background_image}')`,
-              filter: `blur(${settings.background_blur}px)`,
-              opacity: settings.background_opacity,
+              filter: 'var(--bg-blur, blur(0px))',
+              opacity: 'var(--bg-opacity, 1)',
             }}
           >
             <div
               className="absolute inset-0 bg-slate-950 transition-opacity duration-300"
-              style={{ opacity: settings.background_overlay }}
+              style={{ opacity: 'var(--bg-overlay, 0.4)' }}
             />
           </div>
         )}

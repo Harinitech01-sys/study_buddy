@@ -122,14 +122,17 @@ export function TiptapEditor({ topicId, topicTitle }: TiptapEditorProps) {
   );
 
   // Load existing document for this topic
-  const loadDocument = useCallback(async () => {
+  const loadDocument = useCallback(async (currentEditor: any) => {
+    if (!currentEditor || currentEditor.isDestroyed) return;
     try {
       const res = await fetch(`/api/notes?topicId=${encodeURIComponent(topicId)}`);
       const data = await res.json();
 
-      if (data.success && data.note) {
-        if (editor && !editor.isDestroyed) {
-          editor.commands.setContent(data.note.content || '');
+      if (currentEditor && !currentEditor.isDestroyed) {
+        if (data.success && data.note && data.note.content) {
+          currentEditor.commands.setContent(data.note.content);
+        } else {
+          currentEditor.commands.setContent('');
         }
       }
     } catch (err) {
@@ -204,7 +207,7 @@ export function TiptapEditor({ topicId, topicTitle }: TiptapEditorProps) {
 
   useEffect(() => {
     if (editor) {
-      loadDocument();
+      loadDocument(editor);
     }
   }, [editor, loadDocument]);
 

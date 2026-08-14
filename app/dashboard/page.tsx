@@ -172,50 +172,41 @@ export default function DashboardPage() {
 
   useEffect(() => {
     loadDashboardData();
+
+    const handleDataChanged = () => {
+      loadDashboardData();
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('study-data-changed', handleDataChanged);
+      return () => {
+        window.removeEventListener('study-data-changed', handleDataChanged);
+      };
+    }
   }, []);
 
   const handleCreateSubject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSubjectName.trim() || submitting || !userId) return;
+    if (!newSubjectName.trim() || submitting) return;
 
     try {
       setSubmitting(true);
-      let createdSub: Subject | null = null;
+      const res = await fetch('/api/subjects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newSubjectName.trim(), icon: newSubjectIcon }),
+      });
 
-      try {
-        const { data, error } = await supabase
-          .from('subjects')
-          .insert({
-            user_id: userId,
-            name: newSubjectName.trim(),
-            icon: newSubjectIcon,
-            color: '#4F46E5',
-            position: subjects.length,
-          })
-          .select()
-          .single();
-
-        if (!error && data) createdSub = data as Subject;
-      } catch {
-        // ignore Supabase error
-      }
-
-      if (!createdSub) {
-        const res = await fetch('/api/subjects', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: newSubjectName.trim(), icon: newSubjectIcon }),
-        });
-        if (res.ok) {
-          const d = await res.json();
-          if (d.subject) createdSub = d.subject;
+      if (res.ok) {
+        const d = await res.json();
+        if (d.subject) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('study-data-changed'));
+          }
+          setSubjects((prev) => [...prev, d.subject]);
+          setNewSubjectName('');
+          setShowCreateSubjectModal(false);
         }
-      }
-
-      if (createdSub) {
-        setSubjects((prev) => [...prev, createdSub!]);
-        setNewSubjectName('');
-        setShowCreateSubjectModal(false);
       }
     } catch (err) {
       console.error('Error creating subject:', err);

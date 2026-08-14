@@ -17,8 +17,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'topicId is required' }, { status: 400 });
     }
 
-    // 1. Try local note store first for instant response
-    const localNote = getLocalNoteByTopic(topicId, user.id);
+    // 1. Try local note store
+    let note = getLocalNoteByTopic(topicId, user.id);
 
     // 2. Try Supabase documents table
     try {
@@ -31,29 +31,16 @@ export async function GET(request: Request) {
         .eq('user_id', user.id)
         .maybeSingle();
 
-      if (doc1) {
-        return NextResponse.json({ success: true, note: doc1 });
-      }
-
-      const { data: doc2 } = await supabase
-        .from('topic_documents')
-        .select('*')
-        .eq('topic_id', topicId)
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (doc2) {
-        return NextResponse.json({ success: true, note: doc2 });
+      if (doc1 && doc1.content) {
+        if (!note || (doc1.updated_at && new Date(doc1.updated_at) >= new Date(note.updated_at))) {
+          note = doc1 as any;
+        }
       }
     } catch {
       // ignore Supabase error
     }
 
-    if (localNote) {
-      return NextResponse.json({ success: true, note: localNote });
-    }
-
-    return NextResponse.json({ success: true, note: null });
+    return NextResponse.json({ success: true, note: note || null });
   } catch (err: unknown) {
     console.error('Failed fetching note:', err);
     return NextResponse.json(
